@@ -1,0 +1,5 @@
+<Bindings>
+  <Binding name="EKOTURNIN_INTERACT" category="BINDING_HEADER_EKOTURNIN">
+    EkoTurnIn_OnBinding()
+  </Binding>
+</Bindings>

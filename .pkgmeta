@@ -1,0 +1,7 @@
+package-as: EkoTurnIn
+
+ignore:
+  - README.md
+  - media
+  - .github
+  - .gitignore
