@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.2 (skipped)
+
+Not released. A 1.0.2 build went out by mistake with no changes from 1.0.1
+and was withdrawn, so the next release is 1.0.3.
+
 ## 1.0.1 (2026-12-14)
 
 - Added this changelog. It is shown on CurseForge with each release.
