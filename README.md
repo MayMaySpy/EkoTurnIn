@@ -7,6 +7,10 @@ Made for **WoW: Forever**. Out of the box it handles all seven E'ko quests at
 Shardtooth, Winterfall and Frostsaber E'ko), and you can add any other repeatable
 "bring me X items" quest yourself.
 
+> **Made with AI:** this addon was written with the help of an AI coding
+> assistant (Claude). If something behaves oddly, please open an issue on
+> GitHub.
+
 ## How it works
 
 1. Turn it on with `/eko` (it starts switched **off**).
