@@ -1,6 +1,6 @@
 name: Package and release
 
-# Push a tag like v2.1 and this builds the addon zip and uploads it to
+# Push a tag like v1.0.0 and this builds the addon zip and uploads it to
 # GitHub Releases, and to CurseForge once CF_API_KEY is set as a repo secret.
 on:
   push:
