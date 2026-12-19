@@ -8,6 +8,7 @@
 -- /eko          open settings
 -- /eko on|off   switch automation on/off
 -- /eko status   print what the addon sees
+-- /eko debug    print each turn-in step (and why one was skipped)
 -- Hold Shift while talking to an NPC to skip automation once.
 
 local TAG = "|cff66ccffEko Turn-In:|r "
@@ -56,6 +57,11 @@ end
 
 local function same(a, b) return a and b and norm(a) == norm(b) end
 
+-- /eko debug: print one line per step, so a failed turn-in says why.
+local function dbg(...)
+  if DB and DB.debug then print(TAG .. "|cff999999" .. strjoin(" ", tostringall(...)) .. "|r") end
+end
+
 local function itemCount(itemName)
   local want, n = norm(itemName), 0
   local C = C_Container
@@ -66,7 +72,10 @@ local function itemCount(itemName)
       local link, cnt
       if C and C.GetContainerItemInfo then
         local info = C.GetContainerItemInfo(bag, slot)
-        if info then link, cnt = info.hyperlink, info.stackCount end
+        if info then
+          link, cnt = info.hyperlink, info.stackCount
+          if not link and info.itemID then link = "[" .. (GetItemInfo(info.itemID) or "") .. "]" end
+        end
       elseif GetContainerItemInfo then
         local _, c, _, _, _, _, l = GetContainerItemInfo(bag, slot)
         link, cnt = l, c
@@ -160,19 +169,93 @@ end
 -- Turn-in automation
 ---------------------------------------------------------------------------
 
-local function onGossip()
-  local G = C_GossipInfo
-  if not G then return end
+-- Picks the first ready entry's quest from the NPC's list. Works for both
+-- kinds of NPC window: gossip (GOSSIP_SHOW) and the plain quest list some
+-- NPCs open instead (QUEST_GREETING). Returns picked, and whether this NPC
+-- is in the list at all (only then is it worth retrying).
+local function pickQuest(event)
   local npc = UnitName("npc")
+  local active, available, selActive, selAvailable = {}, {}, nil, nil
+  if event == "GOSSIP_SHOW" then
+    local G = C_GossipInfo
+    if not G then return end
+    for _, q in ipairs(G.GetActiveQuests() or {}) do active[#active + 1] = { q.title, q.questID } end
+    for _, q in ipairs(G.GetAvailableQuests() or {}) do available[#available + 1] = { q.title, q.questID } end
+    selActive, selAvailable = G.SelectActiveQuest, G.SelectAvailableQuest
+  else
+    for i = 1, (GetNumActiveQuests() or 0) do active[#active + 1] = { GetActiveTitle(i), i } end
+    for i = 1, (GetNumAvailableQuests() or 0) do available[#available + 1] = { GetAvailableTitle(i), i } end
+    selActive, selAvailable = SelectActiveQuest, SelectAvailableQuest
+  end
+  local relevant = false
   for _, e in ipairs(DB.entries) do
-    if e.on and same(e.npc, npc) and itemCount(e.item) >= (e.need or 1) then
-      for _, q in ipairs(G.GetActiveQuests() or {}) do
-        if same(q.title, e.quest) then G.SelectActiveQuest(q.questID) return end
+    if e.on and same(e.npc, npc) then
+      if not relevant then
+        relevant = true
+        dbg(event, "npc=" .. tostring(npc), "active=" .. #active, "available=" .. #available)
       end
-      for _, q in ipairs(G.GetAvailableQuests() or {}) do
-        if same(q.title, e.quest) then G.SelectAvailableQuest(q.questID) return end
+      local have = itemCount(e.item)
+      if have >= (e.need or 1) then
+        for _, q in ipairs(active) do
+          if same(q[1], e.quest) then dbg("picking active", q[1]) selActive(q[2]) return true end
+        end
+        for _, q in ipairs(available) do
+          if same(q[1], e.quest) then dbg("picking available", q[1]) selAvailable(q[2]) return true end
+        end
+        dbg(e.quest, "not offered by this NPC right now")
+      else
+        dbg(e.quest, "skipped:", have .. "/" .. (e.need or 1), e.item)
       end
     end
+  end
+  if relevant then dbg("nothing to pick") end
+  return false, relevant
+end
+
+-- Quest and bag data can lag a frame behind the window opening, which made
+-- a step silently do nothing. So each step is retried a few times while
+-- the same window is still open.
+local RETRIES, RETRY_DELAY = 5, 0.2
+local stepToken = 0
+
+local function windowOpen(event)
+  if event == "GOSSIP_SHOW" then return GossipFrame and GossipFrame:IsShown() end
+  return QuestFrame and QuestFrame:IsShown()
+end
+
+local function runStep(event, try)
+  if not DB.enabled then return end
+  if IsShiftKeyDown() then dbg(event, "skipped: Shift held") return end
+  local done, retry
+  if event == "GOSSIP_SHOW" or event == "QUEST_GREETING" then
+    local relevant
+    done, relevant = pickQuest(event)
+    retry = not done and relevant
+  else
+    local title = GetTitleText()
+    local e = entryForQuest(title)
+    if not e then dbg(event, "'" .. tostring(title) .. "' is not in your list") return end
+    if event == "QUEST_DETAIL" then
+      dbg(event, "accepting", title) AcceptQuest() done = true
+    elseif event == "QUEST_PROGRESS" then
+      if IsQuestCompletable() then
+        dbg(event, "handing in", title) CompleteQuest() done = true
+      else
+        dbg(event, title, "not completable yet (" .. itemCount(e.item) .. "/" .. (e.need or 1) .. ")")
+        retry = true
+      end
+    elseif event == "QUEST_COMPLETE" then
+      local n = GetNumQuestChoices() or 0
+      if n <= 1 then dbg(event, "taking reward", title) GetQuestReward(1) done = true
+      else dbg(event, title, "has " .. n .. " reward choices - pick one yourself") end
+    end
+  end
+  if retry and try < RETRIES then
+    local token = stepToken
+    C_Timer.After(RETRY_DELAY, function()
+      -- Give up if another window opened meanwhile or this one closed.
+      if token == stepToken and windowOpen(event) then runStep(event, try + 1) end
+    end)
   end
 end
 
@@ -513,6 +596,7 @@ reg("BAG_UPDATE")
 reg("PLAYER_REGEN_DISABLED")
 reg("PLAYER_REGEN_ENABLED")
 reg("GOSSIP_SHOW")
+reg("QUEST_GREETING")
 reg("QUEST_DETAIL")
 reg("QUEST_PROGRESS")
 reg("QUEST_COMPLETE")
@@ -579,17 +663,8 @@ f:SetScript("OnEvent", function(_, event, arg1)
     return
   end
 
-  if not DB.enabled or IsShiftKeyDown() then return end
-
-  if event == "GOSSIP_SHOW" then
-    onGossip()
-  elseif event == "QUEST_DETAIL" then
-    if entryForQuest(GetTitleText()) then AcceptQuest() end
-  elseif event == "QUEST_PROGRESS" then
-    if entryForQuest(GetTitleText()) and IsQuestCompletable() then CompleteQuest() end
-  elseif event == "QUEST_COMPLETE" then
-    if entryForQuest(GetTitleText()) and GetNumQuestChoices() <= 1 then GetQuestReward(1) end
-  end
+  stepToken = stepToken + 1 -- a new window cancels pending retries
+  runStep(event, 0)
 end)
 
 ---------------------------------------------------------------------------
@@ -605,6 +680,9 @@ SlashCmdList.EKOTURNIN = function(msg)
     update()
     if gui and gui:IsShown() then refreshGUI() end
     print(TAG .. msg)
+  elseif msg == "debug" then
+    DB.debug = not DB.debug
+    print(TAG .. "debug " .. (DB.debug and "on - each turn-in step is printed in chat" or "off"))
   elseif msg == "status" then
     local t = UnitExists("target") and UnitName("target") or "none"
     local k = getKey()
