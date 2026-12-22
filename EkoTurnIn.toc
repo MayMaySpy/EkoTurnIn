@@ -1,5 +1,6 @@
 ## Interface: 16001
 ## Title: Eko Turn-In
+## IconTexture: Interface\AddOns\EkoTurnIn\icon.tga
 ## Notes: Right-click an NPC and your repeatable item quests turn themselves in. /eko for settings.
 ## Author: Maylane
 ## Version: @project-version@

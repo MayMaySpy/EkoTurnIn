@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.4 (2026-12-23)
+
+- New logo, and Eko Turn-In has its own icon in the addon list.
+
 ## 1.0.3 (2026-12-19)
 
 - Fixed: turn-ins sometimes did nothing at NPCs that open a plain quest list
