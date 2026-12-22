@@ -9,3 +9,5 @@ ignore:
   - media
   - .github
   - .gitignore
+  - tests
+  - .luacheckrc
