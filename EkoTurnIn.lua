@@ -175,7 +175,8 @@ end
 -- is in the list at all (only then is it worth retrying).
 local function pickQuest(event)
   local npc = UnitName("npc")
-  local active, available, selActive, selAvailable = {}, {}, nil, nil
+  local active, available = {}, {}
+  local selActive, selAvailable
   if event == "GOSSIP_SHOW" then
     local G = C_GossipInfo
     if not G then return end
@@ -226,27 +227,26 @@ end
 local function runStep(event, try)
   if not DB.enabled then return end
   if IsShiftKeyDown() then dbg(event, "skipped: Shift held") return end
-  local done, retry
+  local retry
   if event == "GOSSIP_SHOW" or event == "QUEST_GREETING" then
-    local relevant
-    done, relevant = pickQuest(event)
+    local done, relevant = pickQuest(event)
     retry = not done and relevant
   else
     local title = GetTitleText()
     local e = entryForQuest(title)
     if not e then dbg(event, "'" .. tostring(title) .. "' is not in your list") return end
     if event == "QUEST_DETAIL" then
-      dbg(event, "accepting", title) AcceptQuest() done = true
+      dbg(event, "accepting", title) AcceptQuest()
     elseif event == "QUEST_PROGRESS" then
       if IsQuestCompletable() then
-        dbg(event, "handing in", title) CompleteQuest() done = true
+        dbg(event, "handing in", title) CompleteQuest()
       else
         dbg(event, title, "not completable yet (" .. itemCount(e.item) .. "/" .. (e.need or 1) .. ")")
         retry = true
       end
     elseif event == "QUEST_COMPLETE" then
       local n = GetNumQuestChoices() or 0
-      if n <= 1 then dbg(event, "taking reward", title) GetQuestReward(1) done = true
+      if n <= 1 then dbg(event, "taking reward", title) GetQuestReward(1)
       else dbg(event, title, "has " .. n .. " reward choices - pick one yourself") end
     end
   end
